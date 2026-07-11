@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Marker — TL;DR generator for long articles & URLs (EN/AR)</title>
+<meta name="description" content="Free single-file TL;DR generator and article summarizer. Paste a long blog post, news article, or URL and get the shortest useful summary in English or Arabic. No install, no dependencies.">
+<meta name="keywords" content="TL;DR generator, article summarizer, text summarizer, URL summarizer, AI summary, blog summarizer, news summarizer, Arabic summarizer, read it later, single-file web app">
+<meta name="author" content="UMOMANY">
+<meta name="robots" content="index, follow">
+<!-- Open Graph / social sharing -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="Marker — TL;DR anything, in English or Arabic">
+<meta property="og:description" content="Paste a long article or a URL and get the shortest useful TL;DR. Vanilla JS, single file, EN/AR + RTL, caveman mode included.">
+<meta name="twitter:card" content="summary">
+<style>
+  :root{
+    --ink:#16181d;
+    --ink-soft:#4a4f5a;
+    --paper:#f2f3f5;
+    --card:#ffffff;
+    --mark:#ffe33d;       /* highlighter yellow */
+    --mark-deep:#e8c500;
+    --line:#d9dbe0;
+    --radius:14px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:"Georgia","Noto Naskh Arabic",serif;
+    background:var(--paper);
+    color:var(--ink);
+    -webkit-font-smoothing:antialiased;
+  }
+  .ui{font-family:"Segoe UI",system-ui,-apple-system,"Noto Sans Arabic",sans-serif}
+
+  .wrap{max-width:880px;margin:0 auto;padding:28px 18px 80px}
+
+  header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin-bottom:8px}
+  .logo{
+    font-family:"Segoe UI",system-ui,sans-serif;
+    font-weight:800;font-size:30px;letter-spacing:-0.5px;
+    position:relative;display:inline-block;padding:0 6px;
+  }
+  .logo::before{
+    content:"";position:absolute;inset:52% -2px 4px -2px;
+    background:var(--mark);z-index:-1;transform:skew(-8deg) rotate(-1deg);
+  }
+  .tag{color:var(--ink-soft);font-style:italic;font-size:15px}
+
+  .lede{color:var(--ink-soft);font-size:15px;margin:6px 0 22px;max-width:62ch}
+
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    padding:18px;box-shadow:0 1px 3px rgba(20,22,30,.05);
+  }
+  textarea{
+    width:100%;min-height:200px;resize:vertical;
+    border:none;outline:none;background:transparent;
+    font:16px/1.65 Georgia,"Noto Naskh Arabic",serif;color:var(--ink);
+  }
+  textarea::placeholder{color:#a9adb6;font-style:italic}
+
+  .urlchip{
+    display:none;margin-top:10px;font-size:13px;color:var(--ink-soft);
+    background:#f6f7e8;border:1px solid var(--mark-deep);border-radius:8px;
+    padding:8px 12px;
+  }
+  .urlchip b{color:var(--ink)}
+
+  .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px dashed var(--line)}
+  .count{font-size:13px;color:var(--ink-soft)}
+  .count b{color:var(--ink)}
+
+  .modes{display:flex;gap:6px;flex-wrap:wrap}
+  .mode{
+    border:1px solid var(--line);background:#fafafa;border-radius:999px;
+    padding:7px 14px;font-size:13.5px;cursor:pointer;color:var(--ink-soft);
+    transition:all .15s;
+  }
+  .mode.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .mode.on[data-mode="caveman"]{background:#6b4a2b;border-color:#6b4a2b;color:var(--mark)}
+  .mode:focus-visible,.go:focus-visible,.mini:focus-visible{outline:3px solid var(--mark-deep);outline-offset:2px}
+
+  .go{
+    border:none;border-radius:999px;padding:11px 26px;
+    background:var(--ink);color:var(--mark);font-weight:700;font-size:15px;
+    cursor:pointer;letter-spacing:.2px;transition:transform .12s;
+  }
+  .go:hover{transform:translateY(-1px)}
+  .go:disabled{opacity:.5;cursor:wait;transform:none}
+
+  #result{margin-top:26px;display:none}
+
+  .saved{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+  .saved .num{
+    font-family:"Segoe UI",system-ui,sans-serif;font-weight:800;font-size:34px;
+    background:linear-gradient(transparent 55%,var(--mark) 55%);
+    padding:0 4px;line-height:1.1;
+  }
+  .saved .lbl{font-size:13.5px;color:var(--ink-soft);max-width:24ch;line-height:1.4}
+
+  .squeeze{height:10px;border-radius:6px;background:#e3e5e9;overflow:hidden;margin-bottom:22px;position:relative}
+  .squeeze i{display:block;height:100%;background:var(--ink);border-radius:6px;width:0;transition:width .9s cubic-bezier(.2,.8,.2,1)}
+
+  .tldr-box{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    padding:22px 24px;
+  }
+  .tldr-box.cave{background:#f5ecdd;border-color:#c9a978}
+  .eyebrow{
+    font-family:"Segoe UI",system-ui,sans-serif;font-size:11px;font-weight:700;
+    letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:10px;
+  }
+  .srcline{font-size:12.5px;color:var(--ink-soft);margin-bottom:12px;word-break:break-all}
+  .srcline a{color:inherit}
+  .tldr{font-size:19px;line-height:1.6}
+  .tldr.cave{font-size:24px;line-height:1.5;font-weight:600}
+  .tldr mark{background:var(--mark);padding:0 3px;border-radius:3px}
+
+  .points{margin-top:18px;padding-top:16px;border-top:1px dashed var(--line)}
+  .points li{
+    list-style:none;position:relative;padding-inline-start:26px;margin-bottom:10px;
+    font-size:16px;line-height:1.55;
+  }
+  .points li::before{
+    content:"—";position:absolute;inset-inline-start:0;color:var(--mark-deep);font-weight:700;
+  }
+
+  .skipped{margin-top:14px;font-size:13.5px;color:var(--ink-soft);font-style:italic}
+  .skipped s{text-decoration-color:var(--mark-deep);text-decoration-thickness:2px}
+
+  .actions{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+  .mini{
+    border:1px solid var(--line);background:var(--card);border-radius:8px;
+    padding:8px 14px;font-size:13px;cursor:pointer;color:var(--ink);
+  }
+  .mini:hover{background:#f6f6f8}
+
+  .err{
+    margin-top:20px;background:#fff3f2;border:1px solid #f0c4c0;color:#8a2b23;
+    border-radius:10px;padding:14px 16px;font-size:14px;display:none;
+  }
+
+  .thinking{display:none;margin-top:26px;font-size:15px;color:var(--ink-soft);font-style:italic}
+  .thinking .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mark-deep);margin-inline-start:6px;animation:blink 1s infinite}
+  @keyframes blink{50%{opacity:.2}}
+
+  @media (prefers-reduced-motion:reduce){
+    .squeeze i{transition:none}
+    .thinking .dot{animation:none}
+    .go:hover{transform:none}
+  }
+  @media (max-width:520px){
+    .tldr{font-size:17px}
+    .tldr.cave{font-size:21px}
+    .saved .num{font-size:28px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="logo">Marker</span>
+    <span class="tag ui">the highlighter for the whole internet</span>
+  </header>
+  <p class="lede ui">Paste a long post — <b>or just a URL</b> — and Marker strips the padding, the throat-clearing, and the "in today's fast-paced world," handing you only what matters. Works in English and Arabic. Caveman mode included.</p>
+
+  <div class="card">
+    <textarea id="src" dir="auto" placeholder="Paste the long post here, or drop a link like https://example.com/very-long-article … الصق المقال أو الرابط هنا"></textarea>
+    <div class="urlchip ui" id="urlchip">🔗 Link detected — Marker will fetch <b id="urlHost"></b> and summarize the page itself.</div>
+    <div class="bar ui">
+      <span class="count" id="count"><b>0</b> words · ~0 min read</span>
+      <div class="modes" role="group" aria-label="Summary depth">
+        <button class="mode on" data-mode="oneliner">One-liner</button>
+        <button class="mode" data-mode="points">Key points</button>
+        <button class="mode" data-mode="brief">Executive brief</button>
+        <button class="mode" data-mode="caveman">🦴 Caveman</button>
+      </div>
+      <button class="go" id="go">Mark&nbsp;it</button>
+    </div>
+  </div>
+
+  <div class="thinking ui" id="thinking">Reading it so you don't have to<span class="dot"></span></div>
+  <div class="err ui" id="err"></div>
+
+  <div id="result">
+    <div class="saved ui">
+      <span class="num" id="savedNum">0 min</span>
+      <span class="lbl" id="savedLbl">of reading time saved</span>
+    </div>
+    <div class="squeeze" aria-hidden="true"><i id="squeezeBar"></i></div>
+
+    <div class="tldr-box" id="tldrBox">
+      <div class="eyebrow" id="tldrEyebrow">TL;DR</div>
+      <div class="srcline ui" id="srcline" style="display:none"></div>
+      <p class="tldr" id="tldrText" dir="auto"></p>
+      <ul class="points" id="pointsList" dir="auto"></ul>
+      <p class="skipped ui" id="skipped" dir="auto"></p>
+    </div>
+
+    <div class="actions ui">
+      <button class="mini" id="copyBtn">Copy TL;DR</button>
+      <button class="mini" id="shareBtn">Copy as share text</button>
+      <button class="mini" id="saveBtn">⬇ Save / Share…</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const src = $('src'), go = $('go');
+  let mode = 'oneliner';
+  let last = null;
+
+  const WPM = 220;
+  function words(t){ return (t.trim().match(/\S+/g) || []).length; }
+  function mins(w){ return Math.max(1, Math.round(w / WPM)); }
+
+  // Detect "input is just a URL" (optionally with trailing whitespace/newline)
+  function asUrl(t){
+    const s = t.trim();
+    if(/\s/.test(s)) return null;
+    if(!/^https?:\/\/[^\s]+\.[^\s]{2,}/i.test(s)) return null;
+    try{ return new URL(s); }catch(_){ return null; }
+  }
+
+  src.addEventListener('input', () => {
+    const t = src.value;
+    const u = asUrl(t);
+    if(u){
+      $('urlchip').style.display = 'block';
+      $('urlHost').textContent = u.hostname;
+      $('count').innerHTML = 'URL mode';
+    }else{
+      $('urlchip').style.display = 'none';
+      const w = words(t);
+      $('count').innerHTML = `<b>${w.toLocaleString()}</b> words · ~${t.trim() ? mins(w) : 0} min read`;
+    }
+  });
+
+  document.querySelectorAll('.mode').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.mode').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on');
+      mode = btn.dataset.mode;
+    });
+  });
+
+  const MODE_SPEC = {
+    oneliner: 'ONE single sentence capturing the core claim or takeaway. "points" should be an empty array (or max 2 if truly essential).',
+    points:   'One short framing sentence in "tldr", then 3-6 key points. Each point one crisp sentence.',
+    brief:    'A 2-3 sentence executive summary in "tldr", then 4-8 key points covering arguments, evidence, and conclusions.',
+    caveman:  'CAVEMAN MODE. "tldr" must be the SHORTEST possible caveman-speak summary: max ~8 words, no articles, no grammar niceties. Examples: "Company fire many people. Stock go up. CEO happy." or "New phone same as old phone. More money." If the source is Arabic, do caveman ARABIC the same way (telegraphic, broken, funny, e.g. "شركة تطرد ناس. سهم يطلع. مدير مبسوط."). "points" must be an empty array. "skipped" should also be one short caveman sentence about the fluff cut (e.g. "Big words. Long story. Me smash.").'
+  };
+
+  const JSON_RULES = `Rules:
+- Respond in the SAME language as the source content (Arabic in, Arabic out; English in, English out).
+- Zero fluff. No "the author discusses". State the substance directly.
+- In "tldr", wrap the 1-5 most important words/phrases in <mark></mark> tags.
+- "skipped" = one wry sentence naming what padding you cut. Same language as source.
+- "original_words" = your best integer estimate of the source article's word count.
+- Respond with ONLY a valid JSON object as your final output. No markdown fences, no preamble, no commentary after it.
+
+JSON shape:
+{"tldr":"...","points":["..."],"skipped":"...","original_words":1234}`;
+
+  async function summarize(){
+    const text = src.value.trim();
+    if(!text){ src.focus(); return; }
+    const url = asUrl(text);
+
+    if(!url && words(text) < 40){
+      showErr("That's already short — reading it directly will be faster than any TL;DR.");
+      return;
+    }
+
+    go.disabled = true;
+    $('result').style.display = 'none';
+    $('err').style.display = 'none';
+    $('thinking').style.display = 'block';
+    $('thinking').firstChild.textContent = url ? 'Fetching the page and reading it so you don\'t have to' : 'Reading it so you don\'t have to';
+
+    const body = {
+      model: "claude-sonnet-4-6",
+      max_tokens: 1000,
+      messages: []
+    };
+
+    if(url){
+      body.tools = [{ type: "web_search_20250305", name: "web_search" }];
+      body.messages = [{ role: "user", content:
+`You are a ruthless copy editor with web access. Use web search to retrieve the actual content of this exact page:
+${url.href}
+
+Search for the URL itself and/or its exact title to get the page content. Summarize ONLY that page, not other results about the topic.
+
+Depth requested: ${MODE_SPEC[mode]}
+
+${JSON_RULES}` }];
+    }else{
+      body.messages = [{ role: "user", content:
+`You are a ruthless copy editor. A reader pasted a long text and wants only what matters.
+
+Depth requested: ${MODE_SPEC[mode]}
+
+${JSON_RULES}
+
+SOURCE TEXT:
+${text}` }];
+    }
+
+    try{
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      if(data.error) throw new Error(data.error.message || 'API error');
+
+      // Join ALL text blocks (web search responses interleave tool blocks with text)
+      const raw = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
+      const parsed = extractJson(raw);
+      if(!parsed) throw new Error(url ? 'Could not read that page (it may block crawlers or need a login)' : 'Bad response format');
+
+      render(parsed, url ? null : text, url);
+    }catch(e){
+      showErr('Could not summarize: ' + e.message + '. ' + (url ? 'Try pasting the article text directly instead.' : 'Try again, or paste a slightly shorter chunk.'));
+    }finally{
+      go.disabled = false;
+      $('thinking').style.display = 'none';
+    }
+  }
+
+  // Find the LAST valid JSON object in the text (web search may add prose around it)
+  function extractJson(raw){
+    const clean = raw.replace(/```json|```/g, '').trim();
+    let end = clean.lastIndexOf('}');
+    while(end > -1){
+      let depth = 0;
+      for(let i = end; i >= 0; i--){
+        if(clean[i] === '}') depth++;
+        else if(clean[i] === '{'){
+          depth--;
+          if(depth === 0){
+            try{ return JSON.parse(clean.slice(i, end + 1)); }catch(_){ break; }
+          }
+        }
+      }
+      end = clean.lastIndexOf('}', end - 1);
+    }
+    return null;
+  }
+
+  function esc(s){ const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+  function safeMark(s){
+    return esc(s).replace(/&lt;mark&gt;/g,'<mark>').replace(/&lt;\/mark&gt;/g,'</mark>');
+  }
+
+  function render(r, originalText, url){
+    const cave = mode === 'caveman';
+    const origW = originalText ? words(originalText) : Math.max(0, parseInt(r.original_words) || 0);
+    const tldrPlain = (r.tldr || '').replace(/<\/?mark>/g,'');
+    const sumW = words(tldrPlain + ' ' + (r.points || []).join(' '));
+
+    if(origW > sumW){
+      const origMin = mins(origW);
+      const sumMin = Math.max(0.1, Math.round(sumW / WPM * 10) / 10);
+      const savedMin = Math.max(0, Math.round((origMin - sumMin) * 10) / 10);
+      $('savedNum').textContent = savedMin >= 1 ? `${savedMin} min` : `${Math.round(savedMin*60)} sec`;
+      $('savedLbl').textContent = `of reading saved — ${origW.toLocaleString()} words squeezed to ${sumW.toLocaleString()}`;
+      const ratio = Math.max(3, Math.min(97, Math.round(sumW / origW * 100)));
+      document.querySelector('.saved').style.display = 'flex';
+      document.querySelector('.squeeze').style.display = 'block';
+      requestAnimationFrame(() => { $('squeezeBar').style.width = ratio + '%'; });
+    }else{
+      document.querySelector('.saved').style.display = 'none';
+      document.querySelector('.squeeze').style.display = 'none';
+    }
+
+    $('tldrBox').classList.toggle('cave', cave);
+    $('tldrEyebrow').textContent = cave ? '🦴 TL;DR — CAVEMAN' : 'TL;DR';
+    $('tldrText').className = 'tldr' + (cave ? ' cave' : '');
+    $('tldrText').innerHTML = safeMark(r.tldr || '');
+
+    const sl = $('srcline');
+    if(url){
+      sl.style.display = 'block';
+      sl.innerHTML = 'Source: <a href="' + esc(url.href) + '" target="_blank" rel="noopener">' + esc(url.hostname + url.pathname) + '</a>';
+    }else{
+      sl.style.display = 'none';
+    }
+
+    const ul = $('pointsList');
+    ul.innerHTML = '';
+    (r.points || []).forEach(p => {
+      const li = document.createElement('li');
+      li.textContent = p;
+      ul.appendChild(li);
+    });
+    ul.style.display = (r.points && r.points.length) ? 'block' : 'none';
+
+    $('skipped').innerHTML = r.skipped ? 'Cut for you: <s>' + esc(r.skipped) + '</s>' : '';
+    $('skipped').style.display = r.skipped ? 'block' : 'none';
+
+    last = { tldr: tldrPlain, points: r.points || [], url: url ? url.href : null };
+
+    $('result').style.display = 'block';
+    $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function showErr(msg){
+    $('thinking').style.display = 'none';
+    const e = $('err');
+    e.textContent = msg;
+    e.style.display = 'block';
+  }
+
+  // Clipboard is often blocked in sandboxed iframes — try the modern API,
+  // then fall back to a hidden textarea + execCommand.
+  async function copyRaw(text){
+    if(navigator.clipboard && window.isSecureContext){
+      try{ await navigator.clipboard.writeText(text); return true; }catch(_){}
+    }
+    try{
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly','');
+      ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    }catch(_){ return false; }
+  }
+
+  async function copyText(t, btn){
+    const ok = await copyRaw(t);
+    const old = btn.dataset.label || btn.textContent;
+    btn.dataset.label = old;
+    btn.textContent = ok ? 'Copied ✓' : 'Press Ctrl+C';
+    if(!ok){ showErr('Clipboard is locked by the browser here — the text is selected, press Ctrl+C (or ⌘+C) to copy.'); }
+    setTimeout(() => btn.textContent = old, 1800);
+  }
+
+  // Build a clean, portable text block for saving/sharing
+  function buildExport(){
+    if(!last) return '';
+    const L = [];
+    L.push('TL;DR');
+    L.push('─────');
+    L.push(last.tldr);
+    if(last.points.length){
+      L.push('');
+      last.points.forEach(p => L.push('• ' + p));
+    }
+    if(last.url){ L.push(''); L.push('Source: ' + last.url); }
+    L.push('');
+    L.push('— summarized with Marker');
+    return L.join('\n');
+  }
+
+  function slug(){
+    const base = last && last.url
+      ? (new URL(last.url).hostname.replace(/^www\./,''))
+      : (last ? last.tldr.replace(/<[^>]+>/g,'').slice(0,40) : 'note');
+    return base.replace(/[^\p{L}\p{N}]+/gu,'-').replace(/^-+|-+$/g,'').toLowerCase() || 'tldr';
+  }
+
+  $('copyBtn').addEventListener('click', () => {
+    if(!last) return;
+    copyText(last.tldr + (last.points.length ? '\n\n• ' + last.points.join('\n• ') : '') + (last.url ? '\n\n' + last.url : ''), $('copyBtn'));
+  });
+  $('shareBtn').addEventListener('click', () => {
+    if(!last) return;
+    copyText('TL;DR: ' + last.tldr + (last.url ? ' ' + last.url : ''), $('shareBtn'));
+  });
+
+  // Save/Share: native share sheet on mobile, otherwise download a .txt note
+  $('saveBtn').addEventListener('click', async () => {
+    if(!last) return;
+    const text = buildExport();
+
+    if(navigator.share){
+      try{
+        await navigator.share({ title: 'TL;DR', text });
+        return;
+      }catch(err){
+        if(err && err.name === 'AbortError') return; // user cancelled — do nothing
+      }
+    }
+
+    // Fallback: download as a plain-text note file
+    try{
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'tldr-' + slug() + '.txt';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 100);
+      const b = $('saveBtn'); const old = b.textContent;
+      b.textContent = 'Saved ✓'; setTimeout(() => b.textContent = old, 1800);
+    }catch(_){
+      copyText(text, $('saveBtn'));
+    }
+  });
+
+  go.addEventListener('click', summarize);
+  src.addEventListener('keydown', e => {
+    if((e.ctrlKey || e.metaKey) && e.key === 'Enter') summarize();
+  });
+})();
+</script>
+</body>
+</html>
